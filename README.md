@@ -10,9 +10,9 @@
 <!-- TOC ignore:true -->
 # SlödWorld II
 
-**Walk an entire planet, then fly off it. Every world is a fresh seed.**
+**Walk around an entire planet, then fly off it into space. No two worlds are the same.**
 
-An open-world exploration game on real-scale planets, built on its own engine.
+SlödWorld II is an open-world exploration game on planets at their real size, and it runs on its own engine.
 
 ![Latest release](https://img.shields.io/github/v/release/jim-collier/slodworld2-game?include_prereleases&label=Latest%20release)
 
@@ -20,9 +20,9 @@ An open-world exploration game on real-scale planets, built on its own engine.
 
 </div>
 
-Pick a planet the size of the Moon, or Mercury, or Jupiter, or a comet 4 kilometers across, and start walking. The ground curves away under you, the sky fades to space as you climb, clouds drift and build into storms, and the sea meets a real horizon. There's no edge to the map and no loading screen at a border, because the world doesn't have one. All of it grows from a single seed.
+Pick a planet the size of the Moon, Mercury, or Jupiter, or a comet that's only 4 kilometers across, and start walking. The ground curves away in every direction, and the sky fades into space as you climb. Clouds drift overhead and build into storms, and the ocean stretches out to a curved horizon. The map doesn't have an edge, so you never run into a border or a loading screen. Everything on the planet is generated from a single seed.
 
-The newest build is on the [releases page](https://github.com/jim-collier/slodworld2-game/releases), and one command installs it, as shown under [Installation](#installation).
+The newest build is on the [releases page](https://github.com/jim-collier/slodworld2-game/releases). You can also install it with one command, which is shown under [Installation](#installation).
 
 <!-- TOC ignore:true -->
 ## Table of contents
@@ -44,53 +44,55 @@ The newest build is on the [releases page](https://github.com/jim-collier/slodwo
 
 ## Features
 
-- **Whole planets at real scale**. The presets run from a tiny comet and small moons like Deimos and Mimas up through the Moon, Mercury, Earth, and Jupiter, each at its true radius. You can walk all the way around any of them.
+- **Whole planets at their real size**. The preset worlds include a tiny comet, small moons like Deimos and Mimas, the Moon, Mercury, Earth, and Jupiter. Each one has its true radius, and you can walk all the way around it.
 
-- **Every world is different**. Terrain, biomes, and weather grow from a seed, so a world is endless and still the same every time it's opened. A new world rolls a fresh seed, or you can paste one in. Any saved world's seed can be copied out as a short code, and a friend who opens it gets the same planet.
+- **Every world is different**. The terrain, biomes, and weather are all generated from a seed, so the same seed always makes the same world. A new world gets a random seed, or you can paste one in. You can also copy the seed of any saved world as a short code. A friend who pastes that code gets the same planet.
 
-- There are continents and coastlines, rolling hills, and clustered mountain ranges. The biome underfoot comes from the local temperature and humidity, from prairie and forest to jungle, desert, tundra, and snow.
+- There are continents, coastlines, rolling hills, and mountain ranges. The biome in each place depends on the local temperature and humidity, so one planet can have prairie, forest, jungle, desert, tundra, and snow.
 
-- **A living sky**. Sunrise and sunset colors come from real light scattering. Clouds gather into storms, and rain and snow fall only under the clouds you can see. Thunder arrives late from a distant strike. Fog pools in the valleys at dawn and burns off as the sun climbs.
+- **A living sky**. The colors at sunrise and sunset come from real light scattering. Clouds gather into storms, and rain and snow only fall under the clouds you can see. Thunder from a distant lightning strike takes a few seconds to arrive. Fog fills the valleys at dawn, and it burns off as the sun climbs.
 
-- **Real oceans**. The sea meets the horizon correctly from the ground and from orbit, with reflections, a sun glint, shallows you can see the bottom of, and shoreline foam.
+- **Real oceans**. The ocean looks right from the beach and from orbit. It has reflections, sun glint, and foam along the shore, and you can see the bottom in shallow water.
 
-- Dense grassland waves in the wind and fades into the distance.
+- Grass covers the prairies, and it waves in the wind.
 
-- **Sound with no sample files**. Wind, rain, surf, and footsteps are synthesized live and follow the physics of the world. Thin air is a whisper, vacuum is silent, and going underwater muffles everything.
+- **Sound without any sample files**. Wind, rain, surf, and footsteps are all synthesized as you play, and they follow the physics of the world. Sounds are faint in thin air and muffled underwater, and a vacuum is silent.
 
-- **Endless generated music**. A bowed string orchestra composes its own soundtrack as you play, in songs of about 4 minutes that run into each other and never repeat. Now and then a song plays on soft synth pads instead. A chase or a storm brings faster chord changes and bigger swells, and settling down eases it back.
+- **Music that never repeats**. The game composes its own soundtrack as you play. Most of it is a bowed string orchestra, and now and then a song is played on soft synth pads instead. The songs are about 4 minutes long, and each one runs into the next. During a chase or a storm, the chords change faster and the swells get bigger. When things settle down, so does the music.
 
-- **On foot**. Walk, run, and double jump. Gravity comes from the planet's size, so a jump on a comet floats 30 meters up and Jupiter slows you to a walk.
+- **On foot**. You can walk, run, and double jump. Gravity depends on the size of the planet. A jump on a comet takes you 30 meters up, and on Jupiter the gravity is so strong that you can only walk.
 
-- **Fly to orbit and back**. The craft has real lift and drag in the air and thrusters in space. Auto mode coordinates every turn and levels the craft when the mouse is let go. Manual mode hands over every surface, and pulled too hard the view grays out or the wings come off. Time warp speeds up long arcs.
+- **Fly to orbit and back**. Your craft has real lift and drag in the air, and it uses thrusters in space. In auto mode, the craft coordinates every turn for you, and it levels out when you let go of the mouse. In manual mode, you control every flight surface yourself. If you pull too hard, your view grays out or the wings come off. Time warp speeds up a long coast or orbit.
 
-- Fly with the mouse, a joystick, or a game pad, and pick an F-18 style head-up display, a simple game layout, or a cartoon dashboard.
+- You can fly with the mouse, a joystick, or a game pad. The instruments can be an F-18 style head-up display, a simple game layout, or a cartoon dashboard.
 
-- **Unlimited saved worlds**. Create, name, search, rename, and delete as many as you like. Each one is a small file you can edit by hand.
+- **As many saved worlds as you want**. You can create, name, search, rename, and delete them. Each world is saved as one small file that you can edit by hand.
 
-- **Lean by design**. The whole game is one executable of about 10 MB. There's no game engine underneath it and no closed-source dependency.
+- **Small by design**. The whole game is one executable of about 10 MB. It doesn't use an off-the-shelf game engine, and it doesn't have any closed source dependencies.
 
-It doesn't have goals, combat, building, or multiplayer yet. For now it's a place to explore. Inhabitants and cities, inventory and crafting, vehicles, and digging underground are on the roadmap.
+The game doesn't have goals, combat, building, or multiplayer yet. For now it's a place to explore. Inhabitants, cities, inventory, crafting, vehicles, and digging underground are all on the roadmap.
 
 ## Requirements
 
-- 64-bit Linux or Windows 10 and newer. Debian and Ubuntu are the tested distributions. macOS is planned.
+To run the game, you need:
 
-- A GPU that supports Vulkan, with current drivers. Development targets a discrete card in the class of an NVIDIA RTX 3060. Older hardware may work at lower settings.
+- 64-bit Linux, or Windows 10 or newer. On Linux, the game is tested on Debian and Ubuntu. A macOS version is planned.
 
-- 16 GB of RAM, or 32 GB recommended. The game itself peaks at about 300 MB on Jupiter, the largest world.
+- A GPU that supports Vulkan, with current drivers. The game is developed for a discrete card similar to an NVIDIA RTX 3060. Older hardware may work at lower settings.
+
+- 16 GB of RAM, although 32 GB is recommended. The game itself uses about 300 MB at most. That's on Jupiter, which is the largest world.
 
 ## Installation
 
-This is a beta. There's a whole world to explore, but nothing to do in it yet. Saved worlds keep their format on a best-effort basis until 1.0.0. What's in each build is listed in [changelog.md](changelog.md).
+This is a beta. There are whole worlds to explore, but there isn't anything to do in them yet. Saved worlds should still open in later betas, but that isn't guaranteed until 1.0.0. The changes in each build are listed in [changelog.md](changelog.md).
 
 ### Packages and installers
 
-Each [release](https://github.com/jim-collier/slodworld2-game/releases) has a .deb and an .rpm for Linux and a setup .exe for Windows, each for x86_64 and ARM64. The bare program is there too, for anyone who would rather not install anything. Checksums are in `SHA256SUMS` beside them.
+Each [release](https://github.com/jim-collier/slodworld2-game/releases) has a .deb and an .rpm package for Linux, and a setup .exe for Windows. All 3 come in x86_64 and ARM64 versions. The bare program is there too, if you'd rather not install anything. The checksums for all of the files are in `SHA256SUMS`.
 
 ### Install scripts
 
-One command downloads the newest release, checks its sha256, and installs it. It installs under your home folder and doesn't need root. It says what it's about to do and asks first, and it does nothing when the copy you have is already current. Add `--help`, or `-Help` in PowerShell, for the few things you can change.
+The install script downloads the newest release, checks its sha256 checksum, and installs it. By default it installs under your home folder, so it doesn't need root. The script shows what it's going to do, and then it waits for you to confirm before it changes anything. If you already have the newest version, it doesn't do anything. Run it with `--help`, or `-Help` in PowerShell, to see the options.
 
 Linux and WSL:
 
@@ -113,36 +115,37 @@ Install locations:
 
 ## Running
 
-Start it from the launcher, or run `slodworld2`. It opens in a borderless window at the screen's own resolution. `slodworld2 --help` lists the flags, and these are the most useful:
+Start the game from the launcher, or run `slodworld2`. It opens in a borderless window, at the screen's own resolution. `slodworld2 --help` lists all of the flags, and these are the most useful ones:
 
 ~~~text
---windowed           decorated window instead of borderless
---width / --height   window size in windowed mode
---vsync / --no-vsync force vsync on or off
---planet <name>      spawn a preset planet, skipping straight in with --play
---version            the version and build number, for a bug report
+--windowed            run in a normal window with a title bar
+--width / --height    set the window size, in windowed mode
+--vsync / --no-vsync  force vsync on or off
+--planet <name>       pick a preset planet to start on
+--play                skip the menu, and start in an unsaved world on that planet
+--version             show the version and build number, for a bug report
 ~~~
 
 ## Controls
 
 | Action                     | Default
 | :---                       | :---
-| Walk and strafe            | E S D F, or the arrows
-| Look, or steer in flight   | Mouse, after a click to take the cursor
+| Walk and strafe            | E S D F, or the arrow keys
+| Look, or steer in flight   | Mouse. Click in the window first to capture the cursor.
 | Jump / double jump         | Space
-| Run                        | E with Left Shift, or tap E, then tap again and hold
-| Crouch, a slow quiet walk  | Hold Left Ctrl
-| Take off                   | T, or 3 quick jump taps
-| Throttle / brake in flight | E / D, double tap E to hold full throttle
-| Thrusters in flight        | A and G sideways
+| Run                        | E with Left Shift, or tap E, then tap it again and hold
+| Crouch and walk quietly    | Hold Left Ctrl
+| Take off                   | T, or tap jump 3 times quickly
+| Throttle / brake in flight | E / D. Double tap E to hold full throttle.
+| Side thrusters in flight   | A / G
 | Rudder                     | S / F
-| Roll, in the Jr. or manual | W / R
-| Cut engine and glide       | Left Ctrl, again to resume
+| Roll                       | W / R, in the Scooty Puff Jr. craft or in manual mode
+| Cut engine and glide       | Left Ctrl. Press it again to restart the engine.
 | Leave flight               | B
 | Level the craft in flight  | X
 | Boost the thrusters        | Hold Left Shift in flight
-| Zoom the view              | Wheel, click it to reset
-| Look around while flying   | Hold right mouse
+| Zoom the view              | Mouse wheel. Click the wheel to reset the zoom.
+| Look around while flying   | Hold the right mouse button
 | Screenshot                 | F12 or Print Screen
 | Menu / pause / back        | Esc
 | Toggle FPS counter         | F1
@@ -151,35 +154,37 @@ Start it from the launcher, or run `slodworld2`. It opens in a borderless window
 | Previous / next song       | Previous / Next track media keys
 | Toggle debug readout       | F3
 
-- Everything above except Esc, F1, and F3 can be rebound in Settings, to a key, a mouse button, the wheel, a pad button, or a joystick button.
+- Everything in the table except Esc, F1, and F3 can be rebound in Settings. An action can be bound to a key, a mouse button, the mouse wheel, a game pad button, or a joystick button.
 
-- Each action has a column for each device. There are Righty, Southpaw, and Alternate keys, the mouse, a game pad, and a joystick. The Southpaw keys start on I, J, K, L and the keys around them, so either hand can take the mouse.
+- Settings has a column for each device. There are 3 sets of keys, which are named Righty, Southpaw, and Alternate. The mouse, a game pad, and a joystick each have a column too.
 
-- The mouse, a joystick, a game pad, and the keys all work at once. A joystick or pad takes over the flying when its stick is pushed well off center, and a click of the mouse look button gives it back to the mouse.
+- The Southpaw keys are I, J, K, L and the keys around them, so the mouse can go in either hand.
 
-- A game pad starts on the layout most flight and walking games give an Xbox pad. A jumps, Y flies, X cuts the engine, and Start pauses.
+- The mouse, the keyboard, a joystick, and a game pad all work at the same time. In flight, a joystick or a game pad takes over when its stick is pushed well off center. A click of the mouse look button gives control back to the mouse.
 
-- Screenshots go in a `SlodWorld2` folder in your pictures folder.
+- The game pad buttons start on the layout that most flight and walking games use for an Xbox pad. A is jump, Y is fly, X cuts the engine, and Start is pause.
+
+- Screenshots are saved in a `SlodWorld2` folder, inside your pictures folder.
 
 ## Settings and saved worlds
 
-- Settings are saved in `~/.config/slodworld/config.shcl`, as `key: value` lines in [SHCL](https://github.com/yottacore/shcl). The game writes a setting there only when it differs from the default, so the file lists only what you changed. Comments you add are kept.
+- Settings are saved in `~/.config/slodworld/config.shcl`. The file is written in [SHCL](https://github.com/yottacore/shcl), which has one `key: value` setting per line. The game only writes a setting to the file when it's different from the default, so the file only lists what you changed. Any comments that you add are still there after the game writes the file again.
 
-- Saved worlds are in `worlds/` beside it, one file each, in the same format.
+- Saved worlds are in the `worlds/` folder next to the settings file. Each world is one file, in the same format.
 
-- The first time a world opens, its terrain is built from the seed, which takes a few seconds on the biggest planets. A copy is kept in `~/.cache/slodworld/grids/`, or the local app data folder on Windows, so later opens skip that step. It's capped at about 160 MB and can be deleted at any time.
+- The first time you open a world, the game builds its terrain from the seed, which takes a few seconds on the biggest planets. The result is cached in `~/.cache/slodworld/grids/`, or in the local app data folder on Windows, so the world opens faster after that. The cache is limited to about 160 MB, and you can delete it at any time.
 
 ## Bug reports and support
 
-Bug reports and ideas are welcome as [issues](https://github.com/jim-collier/slodworld2-game/issues). A good report has your OS, your GPU, and what `slodworld2 --version` prints, and a screenshot helps a lot for anything visual.
+Bug reports and ideas are welcome as [issues](https://github.com/jim-collier/slodworld2-game/issues). A good report includes your OS, your GPU, and the output of `slodworld2 --version`. A screenshot helps a lot if the problem is something you can see.
 
-If SlödWorld II is fun to explore and you'd like to help it keep growing, you can sponsor it on [GitHub](https://github.com/sponsors/jim-collier) or [Ko-fi](https://ko-fi.com/jimcollier). A star on the repo helps people find it too.
+If you enjoy SlödWorld II and you'd like to help it keep growing, you can sponsor it on [GitHub](https://github.com/sponsors/jim-collier) or [Ko-fi](https://ko-fi.com/jimcollier). A star on the repo also helps other people find it.
 
 ## License
 
 > Copyright © 2026 Jim Collier [ID: 2უNაɘ«҂թȹɤξπ๙¿ձϖ]<br />
 > Proprietary. See [license.md](license.md).
 
-The UI uses the [Ubuntu font](https://design.ubuntu.com/font) (© Canonical Ltd), under the Ubuntu Font Licence 1.0.
+The UI uses the [Ubuntu font](https://design.ubuntu.com/font), which is © Canonical Ltd. It's included under the Ubuntu Font Licence 1.0.
 
-The stars on worlds with real names come from the public domain [Yale Bright Star Catalogue](https://cdsarc.cds.unistra.fr/viz-bin/cat/V/50), fifth revised edition (Hoffleit and Warren, 1991).
+A world with a real name, such as Earth or Mercury, has the real stars in its sky. The stars come from the public domain [Yale Bright Star Catalogue](https://cdsarc.cds.unistra.fr/viz-bin/cat/V/50), fifth revised edition, by Hoffleit and Warren, 1991.
