@@ -1,0 +1,693 @@
+#!/usr/bin/env pwsh
+
+##	- Purpose: One-liner installer for a single-binary GitHub release. Detects the
+##	  OS and CPU, works out which release asset that is, verifies its sha256
+##	  against the release's checksums file, and installs it. Idempotent: states
+##	  its plan, asks before touching anything, and does nothing when the
+##	  installed binary is already current.
+##	- Reusable: everything project-specific is in the settings block below.
+##	- Runs on Windows PowerShell 5.1, and on PowerShell 7+ (pwsh) on Windows,
+##	  Linux and macOS.
+##	- Syntax:
+##	  irm https://raw.githubusercontent.com/jim-collier/slodworld2-game/main/install.ps1 | iex
+##	  or, to pass options:
+##	  & ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/jim-collier/slodworld2-game/main/install.ps1'))) -Release dev
+##	- Options: -Release stable|dev, -Target user|system, -Yes, -Version, -Help.
+##	  The OS, the CPU architecture and the asset name are all detected.
+##	- History:
+##	  - 20260723 JC: Created.
+##	  - 20260806 JC: Made project-agnostic; dropped -Arch for autodetection;
+##	                 added -Version; runs on Windows PowerShell 5.1 as well as 7+;
+##	                 permission and lock failures now explain themselves.
+##	  - 20260807 JC: Safe to run from `irm | iex`, where the text executes in the
+##	                 caller's own shell: no `exit` (it would close their window),
+##	                 no $script: scope (absent in a script block), and StrictMode
+##	                 plus the preference variables scoped to the run.
+##	  - 20260917 JC: The signature check feeds ssh-keygen the checksums file's own
+##	                 bytes on Linux and macOS, where Start-Process rewrote it.
+##	  - 20261031 JC: Removes only its own temp folder.
+
+##	Copyright (C) 2026 Jim Collier
+##	Licensed under The MIT License (MIT). Full text at:
+##		https://mit-license.org/
+##	SPDX-License-Identifier: MIT
+
+[CmdletBinding()]
+param(
+	[ValidateSet('stable', 'dev')] [string]$Release = 'stable',
+	[ValidateSet('user', 'system')] [string]$Target = 'user',
+	[switch]$Yes,
+	[switch]$Help,
+	[switch]$Version
+)
+
+
+##	===================  Per-project settings - edit only these  ==================
+
+$installerVersion = '1.2.0'
+$ownerRepo        = 'jim-collier/slodworld2-game'
+$appName          = 'SlodWorld2'
+$exeName          = 'slodworld2'
+$appComment       = 'Open-world procedurally-generated exploration game'
+
+##	Release asset names. {exe} {version} {os} {arch} {ext} are substituted; {ext}
+##	is ".exe" on Windows and empty elsewhere. {os} is windows/linux/macos, {arch}
+##	is x86_64/arm64. Match what the release publishes.
+$assetPattern     = '{exe}-{version}-{os}-{arch}{ext}'
+## One checksums file lists every asset in the release, so there's no substitution here.
+$sumsPattern      = 'SHA256SUMS'
+
+##	Windows Start Menu shortcut, and Linux freedesktop launcher. 0 for a non-GUI
+##	program (the binary is still installed and still put on PATH).
+$menuEntry        = 1
+$desktopGenericName = 'Game'
+## Windows reads the shortcut icon from the exe's own resource, so this only
+## matters on Linux and macOS.
+$desktopIcon      = 'applications-games'
+$desktopCategories = 'Game;Simulation;'
+$desktopKeywords  = 'planet;space;exploration;flight;procedural;'
+
+##	========================  End per-project settings  ==========================
+
+$apiBase = "https://api.github.com/repos/$ownerRepo"
+$dlBase  = "https://github.com/$ownerRepo/releases/download"
+$rawBase = "https://raw.githubusercontent.com/$ownerRepo/main"
+
+##	`exit` is only safe when this runs as its own process. The one-liner runs
+##	the downloaded text in the user's shell, where an `exit` closes their window
+##	instead of ending the install. So failures are thrown as an exception, and
+##	only a real script file turns that into an exit code.
+$runningAsScriptFile = -not [string]::IsNullOrEmpty($MyInvocation.MyCommand.Path)
+
+##	PowerShell 5.0 and older don't have Get-FileHash, so a download can't be verified.
+if ($PSVersionTable.PSVersion.Major -lt 5) {
+	Write-Host "Error: this installer needs PowerShell 5.1 or newer (you have $($PSVersionTable.PSVersion))." -ForegroundColor Red
+	Write-Host '  Install PowerShell 7: https://aka.ms/powershell'
+	Write-Host ''
+	if ($runningAsScriptFile) { exit 1 }
+	return
+}
+
+##	Nothing here sets StrictMode or a preference variable. Under `irm ... | iex`
+##	this text runs in the user's own shell, so a change at this level would
+##	outlive the install and change their session. The entry point at the bottom
+##	sets all of it inside a script block, which scopes it to the run. Nothing
+##	needs restoring, because assigning a preference from a child scope only makes
+##	a local copy anyway, so "save it and put it back" doesn't work here.
+
+
+##	Output helpers
+
+##	fFail <message> [hint ...] - one error line, then any hints, then abort.
+##	The release signing key, as one allowed_signers line. Empty until a key is
+##	generated, which hasn't happened yet, and then the checksums file is only trusted
+##	when it has a good signature by this key. That turns the check below from
+##	"the download wasn't corrupted" into "this came from the author".
+$ReleaseSignPubkey    = ''
+$ReleaseSignIdentity  = 'releases@slodworld2'
+$ReleaseSignNamespace = 'slodworld2-release'
+
+##	Verify the checksums file against the pinned key. Every other file is listed
+##	in the checksums, so this one signature vouches for the whole release.
+##	ssh-keygen comes with Windows 10 1803 and later.
+function fVerifySignature {
+	param(
+		[Parameter(Mandatory)][string]$Dir,
+		[Parameter(Mandatory)][string]$Sums,
+		[Parameter(Mandatory)][string]$Tag
+	)
+
+	if (-not $ReleaseSignPubkey) {
+		Write-Host 'Note: this release is not signed; the download is checked against its checksums only.'
+		return
+	}
+	$sshKeygen = Get-Command ssh-keygen -ErrorAction SilentlyContinue
+	if (-not $sshKeygen) {
+		fFail 'ssh-keygen not found, and this release is signed' @(
+			'Add the OpenSSH client (Settings > Apps > Optional features) and re-run.'
+		)
+	}
+	$sigPath = Join-Path $Dir "$Sums.sig"
+	try { Invoke-WebRequest -Uri "$dlBase/$Tag/$Sums.sig" -OutFile $sigPath @webArgs }
+	catch {
+		fFail "release $Tag has no signature ($Sums.sig)" @(
+			'This installer only accepts signed releases.',
+			"Release page: https://github.com/$ownerRepo/releases/tag/$Tag"
+		)
+	}
+	$signers = Join-Path $Dir 'allowed_signers'
+	Set-Content -LiteralPath $signers -Value "$ReleaseSignIdentity $ReleaseSignPubkey" -Encoding ascii
+	$sumsPath = Join-Path $Dir $Sums
+	##	The message goes in on stdin and has to be the file's own bytes, and how
+	##	that's done differs by platform. On Windows, Start-Process gives the file
+	##	itself to the child as its stdin. That's also the only way Windows OpenSSH
+	##	reads it reliably, since a pipe that was written and closed before it
+	##	started never reads as ended there. Elsewhere Start-Process copies the file
+	##	as text and adds its own newline, so the bytes are piped by hand. Every argument is quoted because the string is passed
+	##	as-is, and 5.1 has no ArgumentList.
+	$verifyArgs = '-Y verify -f "{0}" -I {1} -n {2} -s "{3}"' -f `
+		$signers, $ReleaseSignIdentity, $ReleaseSignNamespace, $sigPath
+	if ($onWindows) {
+		$out = Join-Path $Dir 'verify.out'
+		$err = Join-Path $Dir 'verify.err'
+		$proc = Start-Process -FilePath $sshKeygen.Source -ArgumentList $verifyArgs -NoNewWindow -Wait -PassThru `
+			-RedirectStandardInput $sumsPath -RedirectStandardOutput $out -RedirectStandardError $err
+	} else {
+		$psi = New-Object System.Diagnostics.ProcessStartInfo
+		$psi.FileName  = $sshKeygen.Source
+		$psi.Arguments = $verifyArgs
+		$psi.UseShellExecute        = $false
+		$psi.CreateNoWindow         = $true
+		$psi.RedirectStandardInput  = $true
+		$psi.RedirectStandardOutput = $true
+		$psi.RedirectStandardError  = $true
+		$proc = [System.Diagnostics.Process]::Start($psi)
+		$message = [System.IO.File]::ReadAllBytes($sumsPath)
+		$proc.StandardInput.BaseStream.Write($message, 0, $message.Length)
+		$proc.StandardInput.Close()
+		$null = $proc.StandardOutput.ReadToEnd()
+		$null = $proc.StandardError.ReadToEnd()
+		$proc.WaitForExit()
+	}
+	if ($proc.ExitCode -ne 0) {
+		fFail 'the release signature does not verify - NOT installing' @(
+			'The checksums file was not signed by the release key.',
+			'Do not use this download; report it.'
+		)
+	}
+	Write-Host 'Signature OK.'
+}
+
+function fFail {
+	param([string]$Message, [string[]]$Hints = @())
+	Write-Host ''
+	Write-Host "Error: $Message" -ForegroundColor Red
+	foreach ($hint in $Hints) { Write-Host "  $hint" }
+	Write-Host ''
+	##	No message, since fFail already printed everything.
+	throw (New-Object System.OperationCanceledException 'installer-abort')
+}
+
+function fHelp {
+	Write-Host ''
+	Write-Host "$appName installer $installerVersion"
+	Write-Host ''
+	Write-Host "Downloads the newest $appName release from GitHub, checks its sha256, and"
+	Write-Host 'installs it. It prints what it''s about to do and asks first, and it does'
+	Write-Host 'nothing when the installed copy is already current.'
+	Write-Host ''
+	Write-Host 'Usage:'
+	Write-Host "  & ([scriptblock]::Create((irm '$rawBase/install.ps1'))) [options]"
+	Write-Host ''
+	Write-Host 'Options:'
+	Write-Host '  -Release stable|dev   stable (default): newest full release'
+	Write-Host '                        dev:              newest release, pre-releases included'
+	Write-Host '  -Target  user|system  user (default):   just for you, no elevation needed'
+	Write-Host '                        system:           for everyone (needs admin / root)'
+	Write-Host '  -Yes                  skip the confirmation prompt'
+	Write-Host '  -Version              print this installer''s version and exit'
+	Write-Host '  -Help                 this text'
+	Write-Host ''
+	Write-Host 'The operating system, the CPU architecture and the matching release asset are'
+	Write-Host 'all detected, so there''s nothing to pass for them.'
+	Write-Host ''
+}
+
+##	The innermost message in an exception chain is the useful one. The outer one
+##	is usually "Exception calling ...".
+function fInnerMessage {
+	param($ErrorRecord)
+	$ex = $ErrorRecord.Exception
+	while ($ex.InnerException) { $ex = $ex.InnerException }
+	return $ex.Message
+}
+
+##	Turns a filesystem failure into advice. Access denied and file in use are the
+##	2 that happen, and they need opposite advice.
+function fFileError {
+	param($ErrorRecord, [string]$What, [string]$Path)
+	$ex = $ErrorRecord.Exception
+	while ($ex.InnerException) { $ex = $ex.InnerException }
+	$msg = $ex.Message
+	if ($ex -is [System.UnauthorizedAccessException]) {
+		$hints = @("Windows/your OS refused write access to: $Path")
+		if ($onWindows) {
+			if ($Target -eq 'system') { $hints += 'Re-run from an elevated PowerShell (right-click -> Run as administrator).' }
+			else { $hints += 'Check that the folder is not read-only, and that antivirus is not blocking it.' }
+			$hints += 'Or use -Target user to install under your own profile instead.'
+		} else {
+			if ($Target -eq 'system') { $hints += 'Re-run under sudo, or use -Target user to install under $HOME instead.' }
+			else { $hints += "Check who owns it:  ls -ld $Path" }
+		}
+		fFail "$What - permission denied" $hints
+	}
+	if ($msg -match 'being used by another process|used by another process|text file busy') {
+		fFail "$What - the file is in use" @(
+			"Another copy of $appName is still running and is holding $Path open.",
+			"Close every $appName window (or end its task) and run this again."
+		)
+	}
+	fFail "$What - $msg" @("Path: $Path")
+}
+
+
+##	Environment
+
+##	PowerShell 5.1 is Windows-only and doesn't define $IsWindows, $IsLinux or
+##	$IsMacOS, so they can't be read directly. Under StrictMode that's a hard error.
+if ($PSVersionTable.PSVersion.Major -ge 6) {
+	$onWindows = $IsWindows
+	$onMac     = $IsMacOS
+} else {
+	$onWindows = $true
+	$onMac     = $false
+}
+
+##	PowerShell 5.1 inherits .NET Framework's TLS default, which on older Windows
+##	is still TLS 1.0, and github.com has refused that for years. The error is an
+##	unhelpful "underlying connection was closed", so it's set before any request.
+if (-not $onWindows -or $PSVersionTable.PSVersion.Major -lt 6) {
+	try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch {}
+}
+
+
+##	-UseBasicParsing keeps 5.1 off the Internet Explorer engine, which throws
+##	when IE has never been launched on the machine. PowerShell 7 ignores the
+##	parameter but still accepts it, so only 5.1 needs it passed.
+$webArgs = @{}
+if ($PSVersionTable.PSVersion.Major -lt 6) { $webArgs['UseBasicParsing'] = $true }
+
+##	Only the API is rate-limited per IP. Release downloads aren't, so they
+##	stay anonymous.
+function fApi {
+	param([string]$Url)
+	$headers = @{ 'Accept' = 'application/vnd.github+json' }
+	if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $($env:GITHUB_TOKEN)" }
+	return Invoke-RestMethod -Uri $Url -Headers $headers @webArgs
+}
+
+##	Exec= is read twice, with the desktop-entry string rules first and the Exec
+##	quoting rules on top. So a backslash in the path ends up as 4, a quote,
+##	backtick or '$' gets 2 backslashes in front, and a literal '%' has to be
+##	doubled or it reads as a field code. The caller quotes the whole value, which a space needs.
+function fDesktopExec {
+	param([string]$Path)
+	$s = $Path -replace '([\\"`$])', '\$1'
+	$s = $s -replace '\\', '\\'
+	return ($s -replace '%', '%%')
+}
+
+
+##	Only the folder fMain made: right in the temp folder, by the name it gave it,
+##	and not a link or junction put in its place. Anything else stays.
+function fRemoveOwnTmp {
+	param([string]$Dir)
+	if (-not $Dir) { return }
+	$item = Get-Item -LiteralPath $Dir -Force -ErrorAction SilentlyContinue
+	if (-not $item -or -not $item.PSIsContainer -or ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { return }
+	$tempRoot = [System.IO.Path]::GetTempPath().TrimEnd('\', '/')
+	if ([System.IO.Path]::GetDirectoryName($item.FullName) -ne $tempRoot -or $item.Name -notlike "$exeName-install-*") { return }
+	Remove-Item -Recurse -Force -LiteralPath $item.FullName -ErrorAction SilentlyContinue
+}
+
+function fMain {
+
+	Write-Host ''
+
+	##	A local copy, because the stable -> dev fallback below changes it. Nothing
+	##	in here uses a $script:-qualified variable, because that scope doesn't
+	##	exist when this text runs as a script block, which is one of the 3 ways
+	##	the one-liner can be run.
+	$release = $Release
+
+	##	Detect the platform. Windows reports the CPU through the environment,
+	##	because [RuntimeInformation] needs .NET 4.7.1 and 5.1 predates that.
+	$osToken = ''; $archToken = ''; $exeExt = ''; $osProblem = ''
+	if ($onWindows) {
+		$osToken = 'windows'; $exeExt = '.exe'
+		$rawArch = $env:PROCESSOR_ARCHITEW6432
+		if (-not $rawArch) { $rawArch = $env:PROCESSOR_ARCHITECTURE }
+	} elseif ($onMac) {
+		$osToken = 'macos'
+		$rawArch = (& uname -m)
+	} else {
+		$osToken = 'linux'
+		$rawArch = (& uname -m)
+	}
+	##	Every `break` is needed, because a PowerShell switch runs every matching
+	##	branch. Without them "arm64" matches the arm64 case and then the 32-bit
+	##	ARM case, and the last one wins.
+	switch -Regex ("$rawArch".ToLower()) {
+		'^(amd64|x64|x86_64)$'  { $archToken = 'x86_64'; break }
+		'^(arm64|aarch64)$'     { $archToken = 'arm64'; break }
+		'^(x86|i[3-6]86)$'      { $osProblem = '32-bit x86 is not supported'; break }
+		'^arm'                  { $osProblem = '32-bit ARM is not supported'; break }
+		default                 { $osProblem = "unrecognized CPU architecture: $rawArch" }
+	}
+	if ($osProblem) {
+		fFail $osProblem @(
+			"No $appName build is published for this platform.",
+			"Building from source: https://github.com/$ownerRepo#build-it-yourself"
+		)
+	}
+
+	##	Resolve the release tag. "latest" leaves out pre-releases, so stable asks
+	##	for it first and then falls back to the newest of any kind. That fallback
+	##	is also what lets a project with only betas be installed.
+	Write-Host "Looking up the newest $release release of $appName ..."
+	$tag = $null
+	$apiError = ''
+	if ($release -eq 'stable') {
+		try { $tag = (fApi "$apiBase/releases/latest").tag_name }
+		catch {
+			$apiError = fInnerMessage $_
+			Write-Host 'No full release published yet; using the newest pre-release instead.'
+			$release = 'dev'
+		}
+	}
+	if ($release -eq 'dev' -and -not $tag) {
+		try {
+			$rels = @(fApi "$apiBase/releases?per_page=10")
+			if ($rels.Count -gt 0) { $tag = $rels[0].tag_name }
+		} catch { $apiError = fInnerMessage $_ }
+	}
+	if (-not $tag) {
+		if ($apiError -match 'rate limit') {
+			fFail "GitHub's API rate limit is exhausted for this IP" @(
+				'Wait an hour, or set $env:GITHUB_TOKEN to a personal access token and re-run.'
+			)
+		}
+		fFail "could not find a release at github.com/$ownerRepo" @(
+			'Either none is published yet (build it from source - see the README),',
+			'or github.com is unreachable from here (check your network or proxy).',
+			"Detail: $apiError"
+		)
+	}
+	$version = $tag -replace '^v', ''
+
+	##	Work out the asset name for this platform
+	$asset = $assetPattern -replace '\{exe\}', $exeName -replace '\{version\}', $version `
+		-replace '\{os\}', $osToken -replace '\{arch\}', $archToken -replace '\{ext\}', $exeExt
+	$sums = $sumsPattern -replace '\{exe\}', $exeName -replace '\{version\}', $version
+
+	##	Pull the checksums first. The file is small, it lists the platforms this
+	##	release has, and its hash lets an install that's already current finish
+	##	without downloading the binary.
+	##	A predictable name under a shared temp directory can be made first by
+	##	somebody else, and '-Force' would then adopt it, or the symlink they put
+	##	there. So the name is random, with no '-Force', and an existing path is an
+	##	error.
+	$tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) `
+		("$exeName-install-" + [System.IO.Path]::GetRandomFileName())
+	try { New-Item -ItemType Directory -Path $tmpDir -ErrorAction Stop | Out-Null }
+	catch { fFail "could not create a temporary directory ($tmpDir)" @($_.Exception.Message) }
+	try {
+		$sumsPath = Join-Path $tmpDir $sums
+		try { Invoke-WebRequest -Uri "$dlBase/$tag/$sums" -OutFile $sumsPath @webArgs }
+		catch {
+			fFail "release $tag has no checksums file ($sums)" @(
+				'Nothing can be verified without it, so nothing will be installed.',
+				"Release page: https://github.com/$ownerRepo/releases/tag/$tag"
+			)
+		}
+
+		fVerifySignature -Dir $tmpDir -Sums $sums -Tag $tag
+
+		$wantSha = $null
+		$published = @()
+		foreach ($line in (Get-Content -LiteralPath $sumsPath)) {
+			$parts = $line -split '\s+', 2
+			if ($parts.Count -ne 2) { continue }
+			$name = $parts[1].Trim().TrimStart('*')
+			$published += $name
+			if ($name -eq $asset) { $wantSha = $parts[0].ToLower() }
+		}
+		if (-not $wantSha) {
+			fFail "release $tag has no build for $osToken-$archToken" (@(
+				"Expected asset: $asset",
+				'What it does carry:'
+			) + ($published | ForEach-Object { "  $_" }) + @(
+				"Building from source: https://github.com/$ownerRepo#build-it-yourself"
+			))
+		}
+
+		##	Destination
+		$menuDir = ''
+		$appDir = ''
+		if ($onWindows) {
+			if ($Target -eq 'user') {
+				$destDir = Join-Path $env:LOCALAPPDATA "Programs\$appName"
+				$menuDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+				$pathScope = 'User'
+			} else {
+				$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+				if (-not $admin) {
+					fFail 'a system-wide install needs an elevated PowerShell' @(
+						'Right-click PowerShell -> Run as administrator, and run this again,',
+						'or drop -Target system to install just for you (no elevation needed).'
+					)
+				}
+				$destDir = Join-Path $env:ProgramFiles $appName
+				$menuDir = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'
+				$pathScope = 'Machine'
+			}
+			$destFile = Join-Path $destDir "$exeName.exe"
+		} else {
+			if ($Target -eq 'user') {
+				$destDir = Join-Path $HOME '.local/bin'
+				$appDir = Join-Path $HOME '.local/share/applications'
+			} else {
+				if ((& id -u) -ne '0') {
+					fFail 'a system-wide install needs root' @(
+						'Re-run it under sudo, or drop -Target system to install under $HOME instead.'
+					)
+				}
+				$destDir = '/usr/local/bin'
+				$appDir = '/usr/local/share/applications'
+			}
+			$destFile = Join-Path $destDir $exeName
+		}
+		if ($menuEntry -ne 1 -or $onMac) { $menuDir = ''; $appDir = '' }
+
+		##	If it's already current, say so and stop, with no prompt or download.
+		##	A file that can't be read, because a running copy has it locked,
+		##	mustn't throw here. It falls through unresolved, and the copy fails
+		##	later with a message that says what to do.
+		$installedSha = ''
+		if (Test-Path -LiteralPath $destFile) {
+			try { $installedSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $destFile).Hash.ToLower() }
+			catch { $installedSha = '' }
+		}
+		if ($installedSha -eq $wantSha) {
+			Write-Host ''
+			Write-Host "Already up to date: $destFile is $tag. Nothing to do."
+			Write-Host ''
+			return
+		}
+
+		##	The plan
+		Write-Host ''
+		Write-Host 'Plan:'
+		Write-Host "  Program:  $appName $tag ($release)"
+		Write-Host "  Platform: $osToken-$archToken"
+		Write-Host "  Download: $dlBase/$tag/$asset"
+		Write-Host "  Verify:   sha256 against $sums"
+		Write-Host "  Install:  $destFile"
+		if ($menuDir) { Write-Host "  Shortcut: $menuDir\$appName.lnk" }
+		if ($appDir)  { Write-Host "  Launcher: $appDir/$exeName.desktop" }
+		if ($onWindows) { Write-Host "  PATH:     $destDir added to the $pathScope PATH" }
+		Write-Host ''
+		if (-not $Yes) {
+			##	Read-Host returns an empty collection at end of input, and
+			##	`@() -notmatch ...` is an empty collection too, which is falsy.
+			##	So an `if (... -notmatch ...)` abort branch doesn't run, and it
+			##	installs without asking. Cast to a string, then test for an
+			##	explicit yes, so anything unexpected declines.
+			##	[Environment]::UserInteractive doesn't help, since it stays True
+			##	with stdin redirected from nowhere.
+			##	"$(...)" turns both $null and an empty collection into '', but a
+			##	plain [string] cast of an empty collection still returns $null,
+			##	and .Trim() on that throws.
+			$answer = ''
+			try { $answer = "$(Read-Host 'Proceed? [y/N]')".Trim().ToLowerInvariant() } catch { $answer = '' }
+			if ($answer -ne 'y' -and $answer -ne 'yes') {
+				if ($answer -eq '' -and [Console]::IsInputRedirected) {
+					fFail 'there is no terminal here to ask for confirmation' @(
+						'Re-run with -Yes to install without being asked.'
+					)
+				}
+				Write-Host 'Aborted - nothing was touched.'
+				Write-Host ''
+				return
+			}
+			Write-Host ''
+		}
+
+		##	Download + verify
+		Write-Host "Downloading $asset ..."
+		$assetPath = Join-Path $tmpDir $asset
+		try { Invoke-WebRequest -Uri "$dlBase/$tag/$asset" -OutFile $assetPath @webArgs }
+		catch {
+			fFail 'download failed' @(
+				'The release lists this asset, so this is most likely a network problem.',
+				"URL: $dlBase/$tag/$asset",
+				"Detail: $(fInnerMessage $_)"
+			)
+		}
+		$haveSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $assetPath).Hash.ToLower()
+		if ($haveSha -ne $wantSha) {
+			fFail 'checksum mismatch - NOT installing' @(
+				"expected $wantSha",
+				"got      $haveSha",
+				'The download was corrupted or tampered with. Try again; if it repeats, report it.'
+			)
+		}
+		Write-Host 'Checksum OK.'
+
+		##	Install
+		Write-Host ''
+		Write-Host 'Installing ...'
+		try { New-Item -ItemType Directory -Force -Path $destDir | Out-Null }
+		catch { fFileError $_ "could not create $destDir" $destDir }
+		try { Copy-Item -LiteralPath $assetPath -Destination $destFile -Force }
+		catch { fFileError $_ "could not write $destFile" $destFile }
+		if (-not $onWindows) { & chmod 0755 $destFile }
+
+		##	Start Menu shortcut (Windows)
+		if ($menuDir) {
+			try {
+				$shell = New-Object -ComObject WScript.Shell
+				$lnk = $shell.CreateShortcut((Join-Path $menuDir "$appName.lnk"))
+				$lnk.TargetPath = $destFile
+				$lnk.WorkingDirectory = $destDir
+				$lnk.Description = $appComment
+				$lnk.Save()
+			} catch {
+				Write-Host "Note: could not create the Start Menu shortcut ($(fInnerMessage $_)) - $appName itself installed fine."
+			}
+		}
+
+		##	Freedesktop launcher (Linux)
+		if ($appDir) {
+			try {
+				New-Item -ItemType Directory -Force -Path $appDir | Out-Null
+				@(
+					'[Desktop Entry]', 'Type=Application', "Name=$appName",
+					"GenericName=$desktopGenericName", "Comment=$appComment",
+					('Exec="' + (fDesktopExec $destFile) + '"'),
+					"Icon=$desktopIcon", 'Terminal=false', "Categories=$desktopCategories",
+					"Keywords=$desktopKeywords", 'StartupNotify=true'
+				) | Set-Content -LiteralPath (Join-Path $appDir "$exeName.desktop")
+			} catch {
+				Write-Host "Note: could not write the desktop launcher to $appDir - $appName itself installed fine."
+			}
+		}
+
+		##	PATH
+		if ($onWindows) {
+			fAddToWindowsPath $destDir $pathScope
+		} else {
+			if (":$($env:PATH):" -notlike "*:$destDir`:*") {
+				Write-Host ''
+				Write-Host "Note: $destDir is not on your PATH, so '$exeName' won't be found by name yet."
+				Write-Host "  Add it with:  echo 'export PATH=`"$destDir`:`$PATH`"' >> ~/.profile"
+				Write-Host "  Until then, run it in full:  $destFile"
+			}
+		}
+
+		Write-Host ''
+		Write-Host "Installed $appName $tag to $destFile"
+		Write-Host ''
+	} finally {
+		fRemoveOwnTmp $tmpDir
+	}
+}
+
+##	Append to the persistent PATH through the registry rather than through
+##	[Environment]::SetEnvironmentVariable, which rewrites a REG_EXPAND_SZ PATH as
+##	a plain REG_SZ and breaks every %VAR% already in it. Reading and writing the
+##	raw value keeps its type.
+function fAddToWindowsPath {
+	param([string]$Dir, [string]$Scope)
+	try {
+		if ($Scope -eq 'Machine') {
+			$root = [Microsoft.Win32.Registry]::LocalMachine
+			$sub = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+		} else {
+			$root = [Microsoft.Win32.Registry]::CurrentUser
+			$sub = 'Environment'
+		}
+		$key = $root.OpenSubKey($sub, $true)
+		if (-not $key) { throw "can't open HKEY\$sub for writing" }
+		try {
+			$raw = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+			$kind = if ($raw) { $key.GetValueKind('Path') } else { [Microsoft.Win32.RegistryValueKind]::ExpandString }
+			if (($raw -split ';') -contains $Dir) { return }
+			$new = if ($raw) { $raw.TrimEnd(';') + ';' + $Dir } else { $Dir }
+			##	A User PATH over ~2047 chars gets truncated by parts of Windows.
+			##	Losing an existing PATH is far worse than not being on it.
+			if ($Scope -eq 'User' -and $new.Length -gt 2047) {
+				Write-Host "Note: your user PATH is already near the length limit, so $Dir wasn't added (nothing was changed)."
+				Write-Host "  Run $appName in full:  $(Join-Path $Dir "$exeName.exe")"
+				return
+			}
+			$key.SetValue('Path', $new, $kind)
+			$env:PATH = "$env:PATH;$Dir"
+			Write-Host "Added $Dir to the $Scope PATH - already-open shells need a restart to see it."
+		} finally { $key.Close() }
+		fAnnounceEnvironment
+	} catch {
+		Write-Host "Note: could not update the $Scope PATH ($(fInnerMessage $_)) - $appName itself installed fine."
+		Write-Host "  Run it in full:  $(Join-Path $Dir "$exeName.exe")"
+	}
+}
+
+
+##	A registry write alone changes nothing until the next sign-in. Explorer starts
+##	everything from the Start menu, and it reloads its environment only when told.
+##	This sends the same message SetEnvironmentVariable and setx send after their
+##	own write.
+function fAnnounceEnvironment {
+	try {
+		if (-not ('SilkInstall.Env' -as [type])) {
+			Add-Type -Namespace SilkInstall -Name Env -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+'@
+		}
+		$ignored = [UIntPtr]::Zero
+		##	HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG, and 5 s for a window that is stuck
+		[void][SilkInstall.Env]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$ignored)
+	} catch {
+		Write-Host "  A console opened from the Start menu may not find it until you sign out and in again."
+	}
+}
+
+##	Script entry point. The `& { }` keeps StrictMode off the caller's shell,
+##	since it applies to this block and everything it calls and ends with it.
+##	A hashtable is used rather than the block's return value, because it's a
+##	reference the child scope can set directly, and a stray line of pipeline
+##	output can't turn the result into an array.
+$state = @{ failed = $false }
+& {
+	Set-StrictMode -Version 2.0
+	$ErrorActionPreference = 'Stop'
+	##	On 5.1 the progress bar makes Invoke-WebRequest an order of magnitude
+	##	slower. Both of these lapse with the block, so nothing needs restoring.
+	$ProgressPreference = 'SilentlyContinue'
+	try {
+		if ($Help) { fHelp }
+		elseif ($Version) { Write-Host ''; Write-Host "$appName installer $installerVersion"; Write-Host '' }
+		else { fMain }
+	} catch [System.OperationCanceledException] {
+		##	A handled failure; fFail already printed what went wrong and why.
+		$state.failed = $true
+	} catch {
+		##	Anything unexpected still prints as a sentence rather than a stack trace.
+		Write-Host ''
+		Write-Host "Error: $(fInnerMessage $_)" -ForegroundColor Red
+		Write-Host ''
+		$state.failed = $true
+	}
+} | Out-Null
+if ($state.failed -and $runningAsScriptFile) { exit 1 }
