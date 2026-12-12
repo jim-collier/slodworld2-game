@@ -20,6 +20,7 @@
 ##	  - 20260919 JC: Brought over for SlodWorld2; desktopIconUrl added, so a
 ##	                 launcher can show the program's own artwork.
 ##	  - 20261031 JC: Removes only its own temp folders.
+##	  - 20261130 JC: Picks the release by version rather than by date.
 
 ##	Copyright © 2026 Jim Collier [ID: 2უNაɘ«҂թȹɤξπ๙¿ձϖ]
 ##	Licensed under The MIT License (MIT). Full text at:
@@ -217,9 +218,50 @@ function fSha256() {
 	fi
 }
 
-##	First "tag_name" in a GitHub API body, without depending on jq.
-function fFirstTag() {
-	sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1
+##	fAssetName version os arch ext - the release's name for this platform's program. The Mac build is one universal program for both CPUs, so its name has no CPU in it.
+function fAssetName() {
+	local arch="$3"
+	if [ "$2" = "macos" ]; then arch="universal"; fi
+	##	'|' as the delimiter, so a value with a '/' in it can't break the script.
+	echo "${assetPattern}" | sed -e "s|{exe}|${exeName}|g" -e "s|{version}|$1|g" \
+		-e "s|{os}|$2|g" -e "s|{arch}|${arch}|g" -e "s|{ext}|$4|g"
+}
+
+##	fPickTag stable|dev - the highest version in a GitHub /releases body on stdin,
+##	drafts skipped, and prereleases too for stable. GitHub lists by date, so a fix
+##	to an older line can come first, and releases/latest is by date as well.
+##	Semver order: a prerelease is below its release, and beta.10 is above beta.9.
+##	No jq, and plain awk regexes, since old mawk has no [[:space:]].
+function fPickTag() {
+	tr ',' '\n' | awk -v want="$1" '
+		function cmpId(a, b,  na, nb) {
+			na = (a ~ /^[0-9]+$/); nb = (b ~ /^[0-9]+$/)
+			if (na && nb) { a += 0; b += 0 }
+			else if (na != nb) return na ? -1 : 1
+			return a < b ? -1 : (a > b ? 1 : 0)
+		}
+		function cmpVer(x, y,  xp, yp, xc, yc, i, n, m, c) {
+			sub(/^v/, "", x); sub(/\+.*/, "", x); sub(/^v/, "", y); sub(/\+.*/, "", y)
+			xp = ""; yp = ""
+			if (index(x, "-")) { xp = substr(x, index(x, "-") + 1); x = substr(x, 1, index(x, "-") - 1) }
+			if (index(y, "-")) { yp = substr(y, index(y, "-") + 1); y = substr(y, 1, index(y, "-") - 1) }
+			split(x, xc, "."); split(y, yc, ".")
+			for (i = 1; i <= 3; i++) if ((c = cmpId(xc[i] + 0, yc[i] + 0)) != 0) return c
+			if (xp == yp) return 0
+			if (xp == "") return 1
+			if (yp == "") return -1
+			n = split(xp, xc, "."); m = split(yp, yc, ".")
+			for (i = 1; i <= n && i <= m; i++) if ((c = cmpId(xc[i], yc[i])) != 0) return c
+			return n < m ? -1 : (n > m ? 1 : 0)
+		}
+		/"tag_name"[ \t]*:/ { t = $0; sub(/^.*"tag_name"[ \t]*:[ \t]*"/, "", t); sub(/".*$/, "", t); tag[++count] = t; next }
+		/"draft"[ \t]*:[ \t]*true/ { if (count) drop[count] = 1 }
+		/"prerelease"[ \t]*:[ \t]*true/ { if (count && want == "stable") drop[count] = 1 }
+		END {
+			best = ""
+			for (i = 1; i <= count; i++) if (!drop[i] && (best == "" || cmpVer(tag[i], best) > 0)) best = tag[i]
+			if (best != "") print best
+		}'
 }
 
 ##	True when the deepest existing parent of $1 is writable by us.
@@ -317,7 +359,7 @@ function fMain() {
 
 	[ -z "${osProblem}" ] || fFail "${osProblem}" \
 		"No ${appName} build is published for this platform." \
-		"Building from source: https://github.com/${ownerRepo}#build-it-yourself"
+		"Releases: https://github.com/${ownerRepo}/releases"
 	if [ "${osToken}" = "windows" ]; then
 		fFail "this is the Windows shell environment (${osName})" \
 			"Use the PowerShell installer instead, which also sets up the Start Menu entry and PATH:" \
@@ -346,40 +388,34 @@ function fMain() {
 	trap 'exit 130' HUP INT TERM
 	fAuthInit || fFail "could not create a temporary directory"
 
-	##	Resolve the release tag. "latest" leaves out pre-releases, so stable asks
-	##	for it first and then falls back to the newest of any kind. That fallback
-	##	is also what lets a project with only betas be installed.
+	##	Resolve the release tag. One listing covers both kinds. Stable falls back
+	##	to the newest of any kind, which is also what lets a project with only
+	##	betas be installed.
 	echo "Looking up the newest ${release} release of ${appName} ..."
 	local tag="" apiBody=""
-	if [ "${release}" = "stable" ]; then
-		apiBody="$(fApi "${apiBase}/releases/latest" 2>/dev/null)" || apiBody=""
-		tag="$(echo "${apiBody}" | fFirstTag)"
-		if [ -z "${tag}" ]; then
+	apiBody="$(fApi "${apiBase}/releases?per_page=100" 2>/dev/null)" || apiBody=""
+	tag="$(echo "${apiBody}" | fPickTag "${release}")"
+	if [ -z "${tag}" ] && [ "${release}" = "stable" ]; then
+		tag="$(echo "${apiBody}" | fPickTag dev)"
+		if [ -n "${tag}" ]; then
 			echo "No full release published yet; using the newest pre-release instead."
 			release="dev"
 		fi
-	fi
-	if [ "${release}" = "dev" ] && [ -z "${tag}" ]; then
-		apiBody="$(fApi "${apiBase}/releases?per_page=10" 2>/dev/null)" || apiBody=""
-		tag="$(echo "${apiBody}" | fFirstTag)"
 	fi
 	if [ -z "${tag}" ]; then
 		case "${apiBody}" in
 			*"rate limit"*) fFail "GitHub's API rate limit is exhausted for this IP" \
 				"Wait an hour, or set GITHUB_TOKEN to a personal access token and re-run." ;;
 			*) fFail "could not find a release at github.com/${ownerRepo}" \
-				"Either none is published yet (build it from source, see the README)," \
-				"or github.com is unreachable from here (check your network or HTTPS_PROXY)." ;;
+				"Either none is published yet, or github.com is unreachable from here" \
+				"(check your network or HTTPS_PROXY)." ;;
 		esac
 	fi
 	local version="${tag#v}"
 
 	##	Work out the asset name for this platform
 	local asset sums
-	asset="${assetPattern}"
-	##	'|' as the delimiter, so a value with a '/' in it can't break the script.
-	asset="$(echo "${asset}" | sed -e "s|{exe}|${exeName}|g" -e "s|{version}|${version}|g" \
-		-e "s|{os}|${osToken}|g" -e "s|{arch}|${archToken}|g" -e "s|{ext}|${exeExt}|g")"
+	asset="$(fAssetName "${version}" "${osToken}" "${archToken}" "${exeExt}")"
 	sums="$(echo "${sumsPattern}" | sed -e "s|{exe}|${exeName}|g" -e "s|{version}|${version}|g")"
 
 	##	Pull the checksums first. The file is small, it lists the platforms this
@@ -401,7 +437,6 @@ function fMain() {
 		echo "  Expected asset: ${asset}" >&2
 		echo "  What it does have:" >&2
 		awk '{ name = $2; sub(/^\*/, "", name); print "    " name }' "${tmpDir}/${sums}" >&2
-		echo "  Building from source: https://github.com/${ownerRepo}#build-it-yourself" >&2
 		echo >&2
 		exit 1
 	fi

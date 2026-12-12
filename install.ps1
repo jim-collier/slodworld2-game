@@ -26,6 +26,7 @@
 ##	  - 20260917 JC: The signature check feeds ssh-keygen the checksums file's own
 ##	                 bytes on Linux and macOS, where Start-Process rewrote it.
 ##	  - 20261031 JC: Removes only its own temp folder.
+##	  - 20261130 JC: Picks the release by version rather than by date.
 
 ##	Copyright (C) 2026 Jim Collier
 ##	Licensed under The MIT License (MIT). Full text at:
@@ -286,6 +287,57 @@ function fApi {
 	return Invoke-RestMethod -Uri $Url -Headers $headers @webArgs
 }
 
+##	Semver order: the numbers, then a prerelease below its release, then the
+##	prerelease's dotted parts, numbers below words. So beta.10 is above beta.9.
+function fCompareVersion {
+	param([string]$A, [string]$B)
+	$x = ($A -replace '^v', '' -replace '\+.*$', '') -split '-', 2
+	$y = ($B -replace '^v', '' -replace '\+.*$', '') -split '-', 2
+	$xc = @($x[0] -split '\.'); $yc = @($y[0] -split '\.')
+	for ($i = 0; $i -lt 3; $i++) {
+		$m = [long]0; $n = [long]0
+		if ($i -lt $xc.Count) { [void][long]::TryParse($xc[$i], [ref]$m) }
+		if ($i -lt $yc.Count) { [void][long]::TryParse($yc[$i], [ref]$n) }
+		if ($m -ne $n) { if ($m -lt $n) { return -1 } else { return 1 } }
+	}
+	$xp = ''; $yp = ''
+	if ($x.Count -gt 1) { $xp = $x[1] }
+	if ($y.Count -gt 1) { $yp = $y[1] }
+	if ($xp -eq $yp) { return 0 }
+	if (-not $xp) { return 1 }
+	if (-not $yp) { return -1 }
+	$xi = @($xp -split '\.'); $yi = @($yp -split '\.')
+	for ($i = 0; $i -lt $xi.Count -and $i -lt $yi.Count; $i++) {
+		$p = $xi[$i]; $q = $yi[$i]
+		$pn = $p -match '^\d+$'; $qn = $q -match '^\d+$'
+		if ($pn -and $qn) { $c = $p.Length.CompareTo($q.Length); if ($c -eq 0) { $c = [string]::CompareOrdinal($p, $q) } }
+		elseif ($pn -ne $qn) { if ($pn) { $c = -1 } else { $c = 1 } }
+		else { $c = [string]::CompareOrdinal($p, $q) }
+		if ($c -ne 0) { if ($c -lt 0) { return -1 } else { return 1 } }
+	}
+	return $xi.Count.CompareTo($yi.Count)
+}
+
+##	The release's name for this platform's program. The Mac build is one universal program for both CPUs, so its name has no CPU in it.
+function fAssetName([string]$Version, [string]$Os, [string]$Arch, [string]$Ext) {
+	if ($Os -eq 'macos') { $Arch = 'universal' }
+	$assetPattern -replace '\{exe\}', $exeName -replace '\{version\}', $Version `
+		-replace '\{os\}', $Os -replace '\{arch\}', $Arch -replace '\{ext\}', $Ext
+}
+
+##	The highest version among the releases, drafts skipped, and prereleases too
+##	for stable. GitHub lists by date, so a fix to an older line can come first,
+##	and releases/latest is by date as well. '' when there's none.
+function fPickTag {
+	param([object[]]$Releases, [string]$Kind)
+	$best = ''
+	foreach ($r in $Releases) {
+		if ($r.draft -or ($Kind -eq 'stable' -and $r.prerelease)) { continue }
+		if (-not $best -or (fCompareVersion "$($r.tag_name)" $best) -gt 0) { $best = "$($r.tag_name)" }
+	}
+	return $best
+}
+
 ##	Exec= is read twice, with the desktop-entry string rules first and the Exec
 ##	quoting rules on top. So a backslash in the path ends up as 4, a quote,
 ##	backtick or '$' gets 2 backslashes in front, and a literal '%' has to be
@@ -347,29 +399,27 @@ function fMain {
 	if ($osProblem) {
 		fFail $osProblem @(
 			"No $appName build is published for this platform.",
-			"Building from source: https://github.com/$ownerRepo#build-it-yourself"
+			"Releases: https://github.com/$ownerRepo/releases"
 		)
 	}
 
-	##	Resolve the release tag. "latest" leaves out pre-releases, so stable asks
-	##	for it first and then falls back to the newest of any kind. That fallback
-	##	is also what lets a project with only betas be installed.
+	##	Resolve the release tag. One listing covers both kinds. Stable falls back
+	##	to the newest of any kind, which is also what lets a project with only
+	##	betas be installed.
 	Write-Host "Looking up the newest $release release of $appName ..."
-	$tag = $null
+	$tag = ''
 	$apiError = ''
-	if ($release -eq 'stable') {
-		try { $tag = (fApi "$apiBase/releases/latest").tag_name }
-		catch {
-			$apiError = fInnerMessage $_
+	$rels = @()
+	##	5.1 hands back a JSON array as one object, so it's unrolled here.
+	try { $rels = @(fApi "$apiBase/releases?per_page=100" | ForEach-Object { $_ }) }
+	catch { $apiError = fInnerMessage $_ }
+	$tag = fPickTag $rels $release
+	if (-not $tag -and $release -eq 'stable') {
+		$tag = fPickTag $rels 'dev'
+		if ($tag) {
 			Write-Host 'No full release published yet; using the newest pre-release instead.'
 			$release = 'dev'
 		}
-	}
-	if ($release -eq 'dev' -and -not $tag) {
-		try {
-			$rels = @(fApi "$apiBase/releases?per_page=10")
-			if ($rels.Count -gt 0) { $tag = $rels[0].tag_name }
-		} catch { $apiError = fInnerMessage $_ }
 	}
 	if (-not $tag) {
 		if ($apiError -match 'rate limit') {
@@ -378,16 +428,15 @@ function fMain {
 			)
 		}
 		fFail "could not find a release at github.com/$ownerRepo" @(
-			'Either none is published yet (build it from source - see the README),',
-			'or github.com is unreachable from here (check your network or proxy).',
+			'Either none is published yet, or github.com is unreachable from here',
+			'(check your network or proxy).',
 			"Detail: $apiError"
 		)
 	}
 	$version = $tag -replace '^v', ''
 
 	##	Work out the asset name for this platform
-	$asset = $assetPattern -replace '\{exe\}', $exeName -replace '\{version\}', $version `
-		-replace '\{os\}', $osToken -replace '\{arch\}', $archToken -replace '\{ext\}', $exeExt
+	$asset = fAssetName $version $osToken $archToken $exeExt
 	$sums = $sumsPattern -replace '\{exe\}', $exeName -replace '\{version\}', $version
 
 	##	Pull the checksums first. The file is small, it lists the platforms this
@@ -426,9 +475,7 @@ function fMain {
 			fFail "release $tag has no build for $osToken-$archToken" (@(
 				"Expected asset: $asset",
 				'What it does carry:'
-			) + ($published | ForEach-Object { "  $_" }) + @(
-				"Building from source: https://github.com/$ownerRepo#build-it-yourself"
-			))
+			) + ($published | ForEach-Object { "  $_" }))
 		}
 
 		##	Destination
