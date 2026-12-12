@@ -52,7 +52,7 @@ The newest build is on the [releases page](https://github.com/jim-collier/slodwo
 
 - There are continents, coastlines, rolling hills, and mountain ranges. The biome in each place depends on the local temperature and humidity, so one planet can have prairie, forest, jungle, desert, tundra, and snow.
 
-- **A living sky**. The colors at sunrise and sunset come from real light scattering. Clouds gather into storms, and rain and snow only fall under the clouds you can see. Thunder from a distant lightning strike takes a few seconds to arrive. Fog fills the valleys at dawn, and it burns off as the sun climbs.
+- **A living sky**. The day and night cycle is based on real physics, so the colors at sunrise and sunset come from real light scattering. Clouds gather into storms, and rain and snow only fall under the clouds you can see. Thunder from a distant lightning strike takes a few seconds to arrive. Fog fills the valleys at dawn, and it burns off as the sun climbs.
 
 - **Real oceans**. The ocean looks right from the beach and from orbit. It has reflections, sun glint, and foam along the shore, and you can see the bottom in shallow water.
 
@@ -90,13 +90,13 @@ This is a beta. There are whole worlds to explore, but there isn't anything to d
 
 ### Packages and installers
 
-Each [release](https://github.com/jim-collier/slodworld2-game/releases) has a .deb and an .rpm package for Linux, and a setup .exe for Windows. All 3 come in x86_64 and ARM64 versions. The bare program is there too, if you'd rather not install anything. The checksums for all of the files are in `SHA256SUMS`.
+Each [release](https://github.com/jim-collier/slodworld2-game/releases) has a .deb and an .rpm package for Linux, a setup .exe for Windows, and a .dmg and a .zip for macOS. The Linux and Windows files come in x86_64 and ARM64 versions, and the macOS ones run on both Intel and Apple silicon. The bare program is there too, if you'd rather not install anything. The checksums for all of the files are in `SHA256SUMS`.
 
 ### Install scripts
 
 The install script downloads the newest release, checks its sha256 checksum, and installs it. By default it installs under your home folder, so it doesn't need root. The script shows what it's going to do, and then it waits for you to confirm before it changes anything. If you already have the newest version, it doesn't do anything. Run it with `--help`, or `-Help` in PowerShell, to see the options.
 
-Linux and WSL:
+Linux, macOS, and WSL:
 
 ~~~bash
 bash <(curl -fsSL https://raw.githubusercontent.com/jim-collier/slodworld2-game/main/install.bash)
@@ -113,6 +113,7 @@ Install locations:
 | OS      | Default, no root needed    | Launcher                                | With `--target system` | Launcher
 | :---    | :---                       | :---                                    | :---                   | :---
 | Linux   | `~/.local/bin/`            | `~/.local/share/applications/`          | `/usr/local/bin/`      | `/usr/local/share/applications/`
+| macOS   | `~/.local/bin/`            | None                                    | `/usr/local/bin/`      | None
 | Windows | `%LOCALAPPDATA%\Programs\` | Start Menu, and the install dir on PATH | `%ProgramFiles%\`      | Start Menu, for all users
 
 ## Running
