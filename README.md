@@ -20,9 +20,11 @@ SlödWorld II is an open-world exploration game on planets at their real size, a
 
 </div>
 
-Pick a planet the size of the Moon, Mercury, or Jupiter, or a comet that's only 4 kilometers across, and start walking. The ground curves away in every direction, and the sky fades into space as you climb. Clouds drift overhead and build into storms, and the ocean stretches out to a curved horizon. The map doesn't have an edge, so you never run into a border or a loading screen. Everything on the planet is generated from a single seed.
+Pick a planet the size of the Moon, Mercury, Earth, or Jupiter - or a comet that's only 4 kilometers across. Walk or fly. On smaller planets, you can see the curve from a hill, and the sky fades into space as you fly into orbit. Clouds drift and build into storms. There's no map edge. Everything in the solar system is generated from a single random seed that can be saved and reloaded.
 
 The newest build is on the [releases page](https://github.com/jim-collier/slodworld2-game/releases). You can also install it with one command, which is shown under [Installation](#installation).
+
+> *The source code isn't public. These prerelease executables are freely downloadable here, but the final stable builds will only be available on app stores.*
 
 <!-- TOC ignore:true -->
 ## Table of contents
@@ -58,11 +60,11 @@ The newest build is on the [releases page](https://github.com/jim-collier/slodwo
 
 - **Sound without any sample files**. Wind, rain, surf, and footsteps are all synthesized as you play, and they follow the physics of the world. Sounds are faint in thin air and muffled underwater, and a vacuum is silent.
 
-- **Music that never repeats**. The game composes its own soundtrack as you play. Most of it is a bowed string orchestra, and now and then a song is played on soft synth pads instead. The songs are about 4 minutes long, and each one runs into the next. During a chase or a storm, the chords change faster and the swells get bigger. When things settle down, so does the music.
+- **Music that never repeats**. The game composes its own soundtrack as you play. The songs are about 4 minutes long. During a chase or a storm, the chords change faster and the swells get bigger. When things settle down, so does the music.
 
 - **On foot**. You can walk, run, and double jump. Gravity depends on the size of the planet. A jump on a comet takes you 30 meters up, and on Jupiter the gravity is so strong that you can only walk.
 
-- **Fly to orbit and back**. Your craft has real lift and drag in the air, and it uses thrusters in space. In auto mode, the craft coordinates every turn for you, and it levels out when you let go of the mouse. In manual mode, you control every flight surface yourself. If you pull too hard, your view grays out or the wings come off. Time warp speeds up a long coast or orbit.
+- **Fly to orbit and back**. Your craft has real physics-based lift and drag in the air, and it uses thrusters in space. In auto mode, the craft coordinates every turn for you, and it levels out when you let go of the mouse. In manual mode, you control every flight surface yourself. If you pull too hard, your view grays out or the wings come off. Time warp speeds up a long coast or orbit.
 
 - You can fly with the mouse, a joystick, or a game pad. The instruments can be an F-18 style head-up display, a simple game layout, or a cartoon dashboard.
 
@@ -70,15 +72,15 @@ The newest build is on the [releases page](https://github.com/jim-collier/slodwo
 
 - **Small by design**. The whole game is one executable of about 10 MB. It doesn't use an off-the-shelf game engine, and it doesn't have any closed source dependencies.
 
-The game doesn't have goals, combat, building, or multiplayer yet. For now it's a place to explore. Inhabitants, cities, inventory, crafting, vehicles, and digging underground are all on the roadmap.
+The game doesn't have goals, combat, building, or multiplayer yet. For now it's a place to explore - mainly the game engine itself. Inhabitants, cities, inventory, crafting, vehicles, and digging underground are all on the roadmap.
 
 ## Requirements
 
 To run the game, you need:
 
-- 64-bit Linux, or Windows 10 or newer. On Linux, the game is tested on Debian and Ubuntu. A macOS version is planned.
+- Windows 10+, macOS, or Linux. BSD coming soon.
 
-- A GPU that supports Vulkan, with current drivers. The game is developed for a discrete card similar to an NVIDIA RTX 3060. Older hardware may work at lower settings.
+- A GPU that supports Vulkan, with current drivers. The game is developed for a discrete card - with the Nvidia RTX 3060 as the target. Older hardware can work at lower automatic settings.
 
 - 16 GB of RAM, although 32 GB is recommended. The game itself uses about 300 MB at most. That's on Jupiter, which is the largest world.
 
