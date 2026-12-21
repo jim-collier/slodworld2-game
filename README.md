@@ -36,12 +36,12 @@ The newest build is on the [releases page](https://github.com/jim-collier/slodwo
 - [Installation](#installation)
 	- [Packages and installers](#packages-and-installers)
 	- [Install scripts](#install-scripts)
-- [Privacy policy](#privacy-policy)
-- [Code audit for privacy and security](#code-audit-for-privacy-and-security)
 - [Running](#running)
 - [Controls](#controls)
 - [Settings and saved worlds](#settings-and-saved-worlds)
 - [Bug reports and support](#bug-reports-and-support)
+- [Privacy policy](#privacy-policy)
+- [Code audit for privacy and security](#code-audit-for-privacy-and-security)
 - [Copyright and license](#copyright-and-license)
 
 <!-- /TOC -->
@@ -118,14 +118,6 @@ Install locations:
 | macOS   | `~/.local/bin/`            | None                                    | `/usr/local/bin/`      | None
 | Windows | `%LOCALAPPDATA%\Programs\` | Start Menu, and the install dir on PATH | `%ProgramFiles%\`      | Start Menu, for all users
 
-## Privacy policy
-
-The game doesn't collect or share any information about you. The [privacy policy](privacy.md) says what it keeps on your device (your own settings and worlds), and when and why it goes online (to check for updates if explicitly enabled, and to play on a server that you join).
-
-## Code audit for privacy and security
-
-The source code isn't public, but that doesn't mean you can't perform your own decompilation and audit for privacy and/or security risks. The closed-source [license](license.md) for this project explicitly allows decompilation for the purpose of such audits. [security-audit.md](security-audit.md) lists the steps and checks that anyone can run on the program before trusting it.
-
 ## Running
 
 Start the game from the launcher, or run `slodworld2`. It opens in a borderless window, at the screen's own resolution. `slodworld2 --help` lists all of the flags, and these are the most useful ones:
@@ -192,6 +184,14 @@ Start the game from the launcher, or run `slodworld2`. It opens in a borderless 
 Bug reports and ideas are welcome as [issues](https://github.com/jim-collier/slodworld2-game/issues). A good report includes your OS, your GPU, and the output of `slodworld2 --version`. A screenshot helps a lot if the problem is something you can see.
 
 If you enjoy SlödWorld II and you'd like to help it keep growing, you can sponsor it on [GitHub](https://github.com/sponsors/jim-collier) or [Ko-fi](https://ko-fi.com/jimcollier). A star on the repo also helps other people find it.
+
+## Privacy policy
+
+The game doesn't collect or share any information about you. The [privacy policy](privacy.md) says what it keeps on your device (your own settings and worlds), and when and why it goes online (to check for updates if explicitly enabled, and to play on a server that you join).
+
+## Code audit for privacy and security
+
+The source code isn't public, but that doesn't mean you can't perform your own decompilation and audit for privacy and/or security risks. The closed-source [license](license.md) for this project explicitly allows decompilation for the purpose of such audits. [security-audit.md](security-audit.md) lists the steps and checks that anyone can run on the program before trusting it.
 
 ## Copyright and license
 
