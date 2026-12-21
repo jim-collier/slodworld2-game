@@ -63,4 +63,4 @@ A change to this policy is posted here, with a new date at the top. Past version
 
 ## Contact
 
-Post questions on the [issues page](https://github.com/jim-collier/slodworld2-game/issues).
+Send questions to [privacy-slodworld2@yottacore.com](mailto:privacy-slodworld2@yottacore.com), or post them on the [issues page](https://github.com/jim-collier/slodworld2-game/issues).
